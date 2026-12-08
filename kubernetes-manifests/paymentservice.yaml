@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paymentservice
+  labels:
+    app.kubernetes.io/name: paymentservice
+    app.kubernetes.io/part-of: buildpiper-dummy
+  annotations:
+    buildpiper.qa/purpose: "configuration-and-hook-validation"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: paymentservice
+  template:
+    metadata:
+      labels:
+        app: paymentservice
+        app.kubernetes.io/name: paymentservice
+      annotations:
+        buildpiper.qa/instance: "dummy"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: paymentservice
+          image: paymentservice:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: SERVICE_NAME
+              value: "Payment Service"
+            - name: PORT
+              value: "8080"
+            - name: APP_ENV
+              value: "qa"
+            - name: DEMO_MESSAGE
+              value: "BuildPiper runtime variable is working"
+            - name: DEMO_CONFIG
+              valueFrom:
+                configMapKeyRef:
+                  name: buildpiper-demo-config
+                  key: page-message
+                  optional: true
+            - name: DEMO_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: buildpiper-demo-secret
+                  key: demo-token
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paymentservice
+  labels:
+    app.kubernetes.io/name: paymentservice
+spec:
+  type: ClusterIP
+  selector:
+    app: paymentservice
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
